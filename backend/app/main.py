@@ -11,33 +11,29 @@ from app.routes.transfer import router as trasnfer_router
 from app.services.discovery_service import (
     HellWireAdvertiser,
     HellWireBrowser,
-    PeerRegistery,
+    PeerRegistry,
 )
-
-# Setup Peer Registry, Advertiser and Browser
-peer_registry = PeerRegistery()
-advertiser = HellWireAdvertiser(port=8000)
-browser = HellWireBrowser(
-    registry=peer_registry,
-    ignore_instance_name=advertiser.instance_name
-)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.peer_registry = peer_registry
-    aiozc = AsyncZeroconf(ip_version=IPVersion.V4Only)
+    zc = AsyncZeroconf(ip_version=IPVersion.V4Only)
+    registry = PeerRegistry()
+    advertiser = HellWireAdvertiser(port=8000)
+    await advertiser.start(zc)
+
+    browser = HellWireBrowser(
+        registry=registry,
+        ignore_instance_name=advertiser.instance_name,
+    )
+    await browser.start(zc)
+
+    app.state.peer_registry = registry
     try:
-        await advertiser.start(aiozc=aiozc)  # Await async registration
-        await browser.start(aiozc=aiozc)
         yield
-
     finally:
-        await advertiser.stop(close_aiozc=False)   # Await async cleanup
-        await browser.stop(close_aiozc=False)
-        await aiozc.async_close()
-
-
+        await browser.stop()
+        await advertiser.stop()
+        await zc.async_close()
 
 
 
